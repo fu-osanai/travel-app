@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>旅天気</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --primary:       #6b7e5e;
+      --primary-light: #edf1e9;
+      --bg:            #f7f4ef;
+      --card:          #ffffff;
+      --text:          #2a2420;
+      --sub:           #9a918b;
+      --border:        #e8dfd6;
+      --red:           #c1714e;
+      --blue:          #6b8fa3;
+    }
+    body {
+      font-family: 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding-bottom: 0;
+      letter-spacing: 0.025em;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Header ── */
+    header {
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      border-bottom: 1px solid var(--border);
+    }
+    header h1 {
+      font-size: 1rem;
+      font-weight: 500;
+      letter-spacing: 0.12em;
+      font-family: 'Hiragino Mincho ProN', 'Yu Mincho', 'Georgia', serif;
+    }
+    .header-sub {
+      font-size: 0.6rem;
+      color: var(--sub);
+      letter-spacing: 0.07em;
+    }
+
+    /* ── Main ── */
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Grid ── */
+    .grid {
+      flex: 1;
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 24px 16px 100px;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      align-content: center;
+    }
+    /* 2列 */
+    @media (min-width: 600px) {
+      .grid[data-cols="2"],
+      .grid[data-cols="3"] {
+        grid-template-columns: repeat(2, 1fr);
+        max-width: 880px;
+        padding: 32px 28px 100px;
+        gap: 20px;
+      }
+    }
+    /* 3列 */
+    @media (min-width: 900px) {
+      .grid[data-cols="3"] {
+        grid-template-columns: repeat(3, 1fr);
+        max-width: 1120px;
+        padding: 40px 36px 100px;
+      }
+    }
+
+    .empty {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 80px 20px;
+      color: var(--sub);
+    }
+    .empty-icon { font-size: 3rem; margin-bottom: 16px; opacity: 0.6; }
+    .empty-title { font-size: 0.95rem; margin-bottom: 8px; font-weight: 400; letter-spacing: 0.06em; }
+    .empty-sub { font-size: 0.78rem; opacity: 0.7; }
+
+    /* ── Card ── */
+    .card {
+      background: var(--card);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 2px 20px rgba(42,36,32,0.06);
+      border: 1px solid var(--border);
+      transition: box-shadow 0.2s;
+      min-width: 0;
+    }
+    .card.is-home {
+      border-color: var(--primary);
+      box-shadow: 0 2px 20px rgba(107,126,94,0.14);
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 14px;
+    }
+    .location-name {
+      font-size: 1.05rem;
+      font-weight: 500;
+      line-height: 1.3;
+      letter-spacing: 0.04em;
+      font-family: 'Hiragino Mincho ProN', 'Yu Mincho', 'Georgia', serif;
+    }
+    .location-meta { font-size: 0.68rem; color: var(--sub); margin-top: 3px; letter-spacing: 0.04em; }
+    .badges { display: flex; gap: 6px; align-items: center; }
+    .badge { font-size: 0.62rem; padding: 3px 9px; border-radius: 20px; font-weight: 500; letter-spacing: 0.04em; }
+    .badge-home { background: var(--primary); color: white; }
+
+    .del-btn {
+      background: none; border: none; cursor: pointer;
+      color: var(--border); font-size: 0.85rem; padding: 2px 4px;
+      line-height: 1; transition: color 0.2s;
+    }
+    .del-btn:hover { color: var(--sub); }
+
+    /* ── Source tabs ── */
+    .src-tabs {
+      display: flex;
+      background: var(--bg);
+      border-radius: 100px;
+      padding: 3px;
+      margin-bottom: 14px;
+    }
+    .src-tab {
+      flex: 1; border: none; background: transparent;
+      color: var(--sub); font-size: 0.68rem; font-weight: 500;
+      padding: 5px 8px; border-radius: 100px; cursor: pointer;
+      transition: all 0.2s; letter-spacing: 0.04em;
+    }
+    .src-tab.active {
+      background: var(--card);
+      color: var(--primary);
+      box-shadow: 0 1px 6px rgba(42,36,32,0.1);
+    }
+
+    /* ── Forecast ── */
+    .forecast-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 2px;
+      margin: -2px;
+    }
+    /* スクロール用 (≥6日) */
+    .forecast-row {
+      display: flex; gap: 6px; min-width: max-content;
+    }
+    /* 等幅配置 (≤5日): CSS変数 --day-count でカラム数を指定 */
+    .forecast-row-fill {
+      display: grid;
+      grid-template-columns: repeat(var(--day-count), 1fr);
+      min-width: unset;
+      gap: 6px;
+    }
+    .forecast-row-fill .day-cell { min-width: unset; width: 100%; }
+
+    .day-cell {
+      display: flex; flex-direction: column; align-items: center;
+      gap: 4px; padding: 10px 8px; border-radius: 14px;
+      background: var(--bg); min-width: 62px;
+    }
+    .day-cell.is-today {
+      background: var(--primary-light);
+      box-shadow: 0 0 0 1.5px var(--primary);
+    }
+    .day-label { font-size: 0.62rem; color: var(--sub); font-weight: 500; letter-spacing: 0.05em; }
+    .day-icon  { font-size: 1.35rem; }
+    .day-desc  {
+      font-size: 0.55rem; color: var(--sub); text-align: center;
+      line-height: 1.3; max-width: 60px;
+      overflow: hidden; display: -webkit-box;
+      -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    }
+    .day-hi  { font-size: 0.82rem; font-weight: 600; color: var(--red); }
+    .day-lo  { font-size: 0.72rem; color: var(--blue); }
+    .day-pop { font-size: 0.58rem; color: var(--blue); opacity: 0.85; }
+
+    .state     { padding: 20px 8px; text-align: center; color: var(--sub); font-size: 0.8rem; }
+    .state-err { color: var(--red); font-size: 0.76rem; }
+
+    /* ── FAB ── */
+    .fab {
+      position: fixed; bottom: 28px;
+      left: 50%; transform: translateX(-50%);
+      width: 52px; height: 52px; border-radius: 50%;
+      background: var(--primary); color: white; border: none;
+      font-size: 1.4rem; cursor: pointer;
+      box-shadow: 0 4px 20px rgba(107,126,94,0.45);
+      display: flex; align-items: center; justify-content: center;
+      transition: box-shadow 0.15s, transform 0.15s; z-index: 20;
+    }
+    .fab:hover  { box-shadow: 0 6px 28px rgba(107,126,94,0.55); }
+    .fab:active { transform: translateX(-50%) scale(0.93); }
+
+    /* ── Modal / Sheet ── */
+    .overlay {
+      position: fixed; inset: 0;
+      background: rgba(42,36,32,0.38);
+      display: flex; align-items: flex-end;
+      z-index: 50; opacity: 0; pointer-events: none; transition: opacity 0.25s;
+    }
+    .overlay.open { opacity: 1; pointer-events: auto; }
+    .sheet {
+      background: var(--card); border-radius: 24px 24px 0 0;
+      padding: 28px 20px 48px; width: 100%;
+      max-height: 80vh; overflow-y: auto;
+      transform: translateY(24px); transition: transform 0.25s;
+    }
+    .overlay.open .sheet { transform: translateY(0); }
+    .sheet-title {
+      font-size: 0.95rem; font-weight: 400; margin-bottom: 18px;
+      letter-spacing: 0.08em;
+      font-family: 'Hiragino Mincho ProN', 'Yu Mincho', 'Georgia', serif;
+    }
+
+    .search-box {
+      width: 100%; padding: 12px 16px;
+      border: 1px solid var(--border); border-radius: 12px;
+      font-size: 0.9rem; outline: none; transition: border-color 0.2s;
+      background: var(--bg); color: var(--text);
+      letter-spacing: 0.02em;
+    }
+    .search-box:focus { border-color: var(--primary); background: white; }
+    .search-box::placeholder { color: var(--sub); opacity: 0.7; }
+
+    .results-list { margin-top: 12px; display: flex; flex-direction: column; gap: 7px; }
+
+    .result-item {
+      padding: 13px 14px; border-radius: 14px;
+      border: 1px solid var(--border); cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center;
+      transition: background 0.15s;
+    }
+    .result-item:hover { background: var(--bg); }
+    .result-name { font-size: 0.88rem; font-weight: 500; letter-spacing: 0.02em; }
+    .result-meta { font-size: 0.7rem; color: var(--sub); margin-top: 3px; }
+    .result-tags { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+
+    .api-tag { font-size: 0.6rem; padding: 2px 7px; border-radius: 20px; font-weight: 500; letter-spacing: 0.03em; }
+    .api-tag-jma { background: #f5e8e2; color: #9a5a3e; }
+    .api-tag-om  { background: #e5edf2; color: #3d6880; }
+
+    .home-hint {
+      font-size: 0.7rem; color: var(--sub);
+      text-align: center; padding: 10px; margin-top: 4px;
+      letter-spacing: 0.04em;
+    }
+
+    .tenki-link {
+      display: inline-flex; align-items: center; gap: 3px;
+      font-size: 0.65rem; color: var(--sub); text-decoration: none;
+      margin-top: 4px; transition: color 0.2s;
+    }
+    .tenki-link:hover { color: var(--primary); }
+
+    /* ── Day picker ── */
+    .day-picker {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      margin-top: 8px;
+      background: var(--border);
+      border-radius: 100px;
+      padding: 2px;
+    }
+    .day-picker-label {
+      font-size: 0.6rem;
+      color: var(--sub);
+      letter-spacing: 0.06em;
+      padding: 0 6px 0 4px;
+      white-space: nowrap;
+    }
+    .day-pick {
+      border: none; background: transparent;
+      color: var(--sub); font-size: 0.62rem;
+      font-weight: 500; letter-spacing: 0.03em;
+      padding: 4px 9px; border-radius: 100px;
+      cursor: pointer; transition: all 0.2s;
+      font-family: inherit;
+    }
+    .day-pick.active {
+      background: var(--card);
+      color: var(--primary);
+      box-shadow: 0 1px 4px rgba(42,36,32,0.1);
+    }
+
+    /* ── Mobile ── */
+    @media (max-width: 480px) {
+      header { padding: 14px 16px; }
+      .card { padding: 16px 14px; border-radius: 18px; }
+      .location-name { font-size: 1rem; }
+      .card-top { margin-bottom: 12px; }
+      .src-tabs { margin-bottom: 12px; }
+      .day-cell { min-width: 56px; padding: 8px 6px; gap: 3px; }
+      .day-icon { font-size: 1.25rem; }
+      .day-hi { font-size: 0.78rem; }
+      .day-lo { font-size: 0.68rem; }
+      .day-label { font-size: 0.58rem; }
+      .day-desc { font-size: 0.52rem; max-width: 54px; }
+      .forecast-row { gap: 5px; }
+      .fab { bottom: 20px; width: 48px; height: 48px; font-size: 1.3rem; }
+      .sheet { padding: 22px 16px 40px; border-radius: 20px 20px 0 0; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>旅天気</h1>
+  <span class="header-sub">気象庁 &amp; Open-Meteo</span>
+  <div class="day-picker" id="dayPicker">
+    <span class="day-picker-label">表示日数</span>
+    <button class="day-pick" data-days="1">1</button>
+    <button class="day-pick" data-days="2">2</button>
+    <button class="day-pick" data-days="3">3</button>
+    <button class="day-pick" data-days="4">4</button>
+    <button class="day-pick" data-days="5">5</button>
+    <button class="day-pick" data-days="6">6</button>
+    <button class="day-pick" data-days="7">7</button>
+  </div>
+</header>
+
+<main>
+  <div class="grid" id="grid"></div>
+</main>
+
+<button class="fab" id="fabBtn">＋</button>
+
+<div class="overlay" id="overlay">
+  <div class="sheet">
+    <div class="sheet-title">地点を追加</div>
+    <input type="text" class="search-box" id="searchBox"
+      placeholder="都市名（例: 京都、Bangkok、Paris）">
+    <div class="results-list" id="resultsList"></div>
+    <div class="home-hint" id="homeHint"></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ── 気象庁 Office Code テーブル ──────────────────────────────────
+const JMA_TABLE = {
+  '稚内':'011000','旭川':'012000','網走':'013000',
+  '釧路':'014030','帯広':'014060','札幌':'016000',
+  '函館':'017000','室蘭':'017000',
+  '青森':'020000',
+  '盛岡':'030000','岩手':'030000',
+  '仙台':'040000','宮城':'040000',
+  '秋田':'050000','山形':'060000','福島':'070000',
+  '水戸':'080000','茨城':'080000',
+  '宇都宮':'090000','栃木':'090000',
+  '前橋':'100000','群馬':'100000',
+  'さいたま':'110000','埼玉':'110000',
+  '千葉':'120000',
+  '東京':'130000',
+  '横浜':'140000','神奈川':'140000',
+  '新潟':'150000','富山':'160000',
+  '金沢':'170000','石川':'170000',
+  '福井':'180000',
+  '甲府':'190000','山梨':'190000',
+  '長野':'200000','岐阜':'210000',
+  '静岡':'220000',
+  '名古屋':'230000','愛知':'230000',
+  '津':'240000','三重':'240000',
+  '大津':'250000','滋賀':'250000',
+  '京都':'260000',
+  '大阪':'270000',
+  '神戸':'280000','兵庫':'280000',
+  '奈良':'290000','和歌山':'300000',
+  '鳥取':'310000',
+  '松江':'320000','島根':'320000',
+  '岡山':'330000','広島':'340000','山口':'350000',
+  '徳島':'360000',
+  '高松':'370000','香川':'370000',
+  '松山':'380000','愛媛':'380000',
+  '高知':'390000',
+  '福岡':'400000','佐賀':'410000','長崎':'420000',
+  '熊本':'430000','大分':'440000','宮崎':'450000',
+  '鹿児島':'460100',
+  '那覇':'471000','沖縄':'471000',
+  // ローマ字
+  'Sapporo':'016000','Tokyo':'130000','Osaka':'270000',
+  'Kyoto':'260000','Nagoya':'230000','Fukuoka':'400000',
+  'Naha':'471000','Hiroshima':'340000','Sendai':'040000',
+  'Yokohama':'140000','Kobe':'280000','Nagano':'200000',
+  'Kanazawa':'170000','Niigata':'150000','Shizuoka':'220000',
+};
+
+function findJMACode(name) {
+  if (!name) return null;
+  if (JMA_TABLE[name]) return JMA_TABLE[name];
+  // 都道府県サフィックス除去: "東京都" → "東京"
+  const base = name.replace(/[都道府県]$/, '');
+  if (base !== name && JMA_TABLE[base]) return JMA_TABLE[base];
+  // name が key で始まる場合のみマッチ（"宮津".includes("津") の誤マッチを防ぐ）
+  for (const key of Object.keys(JMA_TABLE)) {
+    if (name.startsWith(key)) return JMA_TABLE[key];
+  }
+  return null;
+}
+
+// ── 天気コード変換 ────────────────────────────────────────────────
+function jmaIcon(code) {
+  const n = parseInt(code, 10) || 0;
+  if (n === 100) return ['☀️', '晴れ'];
+  if (n === 101) return ['🌤️', '晴時々曇'];
+  if (n >= 102 && n <= 115) return ['🌦️', '晴一時雨'];
+  if (n >= 116 && n <= 130) return ['🌤️', '晴時々雨'];
+  if (n === 200) return ['☁️', '曇り'];
+  if (n === 201) return ['🌤️', '曇時々晴'];
+  if (n >= 202 && n <= 215) return ['🌧️', '曇一時雨'];
+  if (n >= 216 && n <= 230) return ['🌧️', '曇時々雨'];
+  if (n === 300) return ['🌧️', '雨'];
+  if (n === 301) return ['🌦️', '雨時々晴'];
+  if (n === 302) return ['🌧️', '雨時々曇'];
+  if (n >= 303 && n <= 320) return ['🌧️', '雨'];
+  if (n === 400) return ['❄️', '雪'];
+  if (n >= 401 && n <= 420) return ['🌨️', '雪/雨雪'];
+  if (n >= 500) return ['⛈️', '雷雨'];
+  return ['🌡️', String(code)];
+}
+
+function wmoIcon(c) {
+  if (c === 0) return ['☀️', '快晴'];
+  if (c === 1) return ['🌤️', 'ほぼ晴'];
+  if (c === 2) return ['⛅', '晴れ曇'];
+  if (c === 3) return ['☁️', '曇り'];
+  if (c >= 45 && c <= 48) return ['🌫️', '霧'];
+  if (c >= 51 && c <= 57) return ['🌦️', '霧雨'];
+  if (c === 61) return ['🌧️', '小雨'];
+  if (c === 63) return ['🌧️', '雨'];
+  if (c === 65) return ['🌧️', '大雨'];
+  if (c === 71) return ['❄️', '小雪'];
+  if (c === 73) return ['❄️', '雪'];
+  if (c === 75) return ['❄️', '大雪'];
+  if (c === 77) return ['🌨️', '霰'];
+  if (c >= 80 && c <= 82) return ['🌦️', 'にわか雨'];
+  if (c >= 85 && c <= 86) return ['🌨️', 'にわか雪'];
+  if (c >= 95 && c <= 99) return ['⛈️', '雷雨'];
+  return ['🌡️', String(c)];
+}
+
+// ── API ──────────────────────────────────────────────────────────
+async function fetchJMA(code) {
+  const r = await fetch(`https://www.jma.go.jp/bosai/forecast/data/forecast/${code}.json`);
+  if (!r.ok) throw new Error(`JMA ${r.status}`);
+  const d = await r.json();
+
+  if (!Array.isArray(d) || d.length < 2) throw new Error('unexpected structure');
+
+  // d[1]: 週間予報（天気コード・降水確率・気温）
+  const ts1 = d[1].timeSeries;
+  const wts = ts1.find(s => s.areas?.[0]?.weatherCodes);
+  if (!wts) throw new Error('JMA: no weatherCodes');
+
+  const dates = [...wts.timeDefines];
+  const codes = [...wts.areas[0].weatherCodes];
+  const pts   = ts1.find(s => s.areas?.[0]?.pops) ?? null;
+  const pop   = [...(pts?.areas?.[0]?.pops ?? [])];
+
+  // 気温: 週間予報 tempsMax/tempsMin を優先
+  const wkTemp = ts1.find(s => s.areas?.[0]?.tempsMax);
+  const hiArr  = [...(wkTemp?.areas?.[0]?.tempsMax ?? new Array(dates.length).fill(''))];
+  const loArr  = [...(wkTemp?.areas?.[0]?.tempsMin ?? new Array(dates.length).fill(''))];
+
+  // d[1] は明日始まりのことがある → 今日分を d[0] から補完してprepend
+  const todayStr = new Date().toLocaleDateString('sv', {timeZone: 'Asia/Tokyo'});
+  if (dates[0]?.substring(0, 10) !== todayStr) {
+    const ts0w = d[0]?.timeSeries?.find(s => s.areas?.[0]?.weatherCodes);
+    let todayCode = '';
+    if (ts0w) {
+      const idx0 = ts0w.timeDefines.findIndex(dt => dt.substring(0, 10) === todayStr);
+      if (idx0 >= 0) todayCode = ts0w.areas[0].weatherCodes[idx0] || '';
+    }
+    dates.unshift(todayStr + 'T00:00:00+09:00');
+    codes.unshift(todayCode);
+    hiArr.unshift('');
+    loArr.unshift('');
+    pop.unshift('');
+  }
+
+  // d[0]: 3日予報で今日・明日の気温を補完
+  // areas[0].tempsMax / tempsMin 形式と temps（交互配列）形式の両方に対応
+  const ts0 = d[0]?.timeSeries ?? [];
+  const dtTemp = ts0.find(s => s.areas?.[0]?.tempsMax || s.areas?.[0]?.temps);
+  if (dtTemp) {
+    const area   = dtTemp.areas[0];
+    const tDefs  = dtTemp.timeDefines;
+    if (area.tempsMax) {
+      tDefs.forEach((dt, i) => {
+        const ds  = dt.substring(0, 10);
+        const idx = dates.findIndex(d => d.substring(0, 10) === ds);
+        if (idx >= 0) {
+          if (!hiArr[idx] && area.tempsMax[i]) hiArr[idx] = area.tempsMax[i];
+          if (!loArr[idx] && area.tempsMin?.[i]) loArr[idx] = area.tempsMin[i];
+        }
+      });
+    } else if (area.temps) {
+      // timeDefine の時刻で最低(T00)/最高(T09 or T12)を判定
+      tDefs.forEach((dt, i) => {
+        const ds    = dt.substring(0, 10);
+        const isMax = /T(09|12):/.test(dt);
+        const idx   = dates.findIndex(d => d.substring(0, 10) === ds);
+        if (idx >= 0 && area.temps[i]) {
+          if (isMax  && !hiArr[idx]) hiArr[idx] = area.temps[i];
+          if (!isMax && !loArr[idx]) loArr[idx] = area.temps[i];
+        }
+      });
+    }
+  }
+
+  return dates.map((dt, i) => {
+    const hasCode = codes[i] != null && codes[i] !== '';
+    const [icon, desc] = hasCode ? jmaIcon(codes[i]) : ['—', '—'];
+    return {
+      date: dt.substring(0, 10),
+      icon, desc,
+      hi:  hiArr[i] !== '' && hiArr[i] != null ? Number(hiArr[i]) : null,
+      lo:  loArr[i] !== '' && loArr[i] != null ? Number(loArr[i]) : null,
+      pop: pop[i]   !== '' && pop[i]   != null ? Number(pop[i])   : null,
+    };
+  });
+}
+
+async function fetchOM(lat, lon) {
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+    `&daily=weathercode,temperature_2m_max,temperature_2m_min,precipitation_probability_max` +
+    `&timezone=auto&forecast_days=7`;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`OM ${r.status}`);
+  const d = await r.json();
+  const { time, weathercode, temperature_2m_max, temperature_2m_min, precipitation_probability_max } = d.daily;
+  return time.map((dt, i) => {
+    const [icon, desc] = wmoIcon(weathercode[i] ?? 0);
+    return {
+      date: dt,
+      icon, desc,
+      hi:  temperature_2m_max[i]              != null ? Math.round(temperature_2m_max[i])  : null,
+      lo:  temperature_2m_min[i]              != null ? Math.round(temperature_2m_min[i])  : null,
+      pop: precipitation_probability_max[i]   ?? null,
+    };
+  });
+}
+
+// 都道府県名のみ → 県庁所在地で検索
+const PREF_CAPITALS = {
+  '北海道':'札幌市','青森県':'青森市','岩手県':'盛岡市','宮城県':'仙台市',
+  '秋田県':'秋田市','山形県':'山形市','福島県':'福島市','茨城県':'水戸市',
+  '栃木県':'宇都宮市','群馬県':'前橋市','埼玉県':'さいたま市','千葉県':'千葉市',
+  '東京都':'東京','神奈川県':'横浜市','新潟県':'新潟市','富山県':'富山市',
+  '石川県':'金沢市','福井県':'福井市','山梨県':'甲府市','長野県':'長野市',
+  '岐阜県':'岐阜市','静岡県':'静岡市','愛知県':'名古屋市','三重県':'津市',
+  '滋賀県':'大津市','京都府':'京都市','大阪府':'大阪市','兵庫県':'神戸市',
+  '奈良県':'奈良市','和歌山県':'和歌山市','鳥取県':'鳥取市','島根県':'松江市',
+  '岡山県':'岡山市','広島県':'広島市','山口県':'山口市','徳島県':'徳島市',
+  '香川県':'高松市','愛媛県':'松山市','高知県':'高知市','福岡県':'福岡市',
+  '佐賀県':'佐賀市','長崎県':'長崎市','熊本県':'熊本市','大分県':'大分市',
+  '宮崎県':'宮崎市','鹿児島県':'鹿児島市','沖縄県':'那覇市',
+};
+
+// "東京都小平市" → { prefecture:"東京都", variants:["東京都小平市","小平市","小平"] }
+function parseQuery(q) {
+  // 都道府県名だけ → 県庁所在地で候補表示
+  if (PREF_CAPITALS[q]) {
+    const cap     = PREF_CAPITALS[q];
+    const capBase = cap.replace(/[市区町村郡]$/, '');
+    return { prefecture: q, variants: cap !== capBase ? [cap, capBase] : [cap] };
+  }
+
+  // 都道府県 + 市区町村（greedy で最後の都/道/府/県まで含める）
+  // lazy (.+?) だと "京都府宮津市" が "京都(都)" + "府宮津市" に誤分割されるため greedy に
+  const prefMatch = q.match(/^(.+[都道府県])(.+)$/);
+  let prefecture = null;
+  const variants = [q];
+
+  if (prefMatch) {
+    prefecture = prefMatch[1];
+    const city  = prefMatch[2];
+    variants.push(city);
+    const m2 = city.match(/^(.+)[市区町村郡]$/);
+    if (m2) variants.push(m2[1]);
+  } else {
+    const m3 = q.match(/^(.+)[市区町村郡]$/);
+    if (m3) variants.push(m3[1]);
+  }
+
+  return { prefecture, variants: [...new Set(variants)] };
+}
+
+// admin1 が都道府県名と一致するか（"東京都" ↔ "Tokyo" も考慮）
+const PREF_EN = {
+  '北海道':'Hokkaido','青森県':'Aomori','岩手県':'Iwate','宮城県':'Miyagi',
+  '秋田県':'Akita','山形県':'Yamagata','福島県':'Fukushima','茨城県':'Ibaraki',
+  '栃木県':'Tochigi','群馬県':'Gunma','埼玉県':'Saitama','千葉県':'Chiba',
+  '東京都':'Tokyo','神奈川県':'Kanagawa','新潟県':'Niigata','富山県':'Toyama',
+  '石川県':'Ishikawa','福井県':'Fukui','山梨県':'Yamanashi','長野県':'Nagano',
+  '岐阜県':'Gifu','静岡県':'Shizuoka','愛知県':'Aichi','三重県':'Mie',
+  '滋賀県':'Shiga','京都府':'Kyoto','大阪府':'Osaka','兵庫県':'Hyogo',
+  '奈良県':'Nara','和歌山県':'Wakayama','鳥取県':'Tottori','島根県':'Shimane',
+  '岡山県':'Okayama','広島県':'Hiroshima','山口県':'Yamaguchi','徳島県':'Tokushima',
+  '香川県':'Kagawa','愛媛県':'Ehime','高知県':'Kochi','福岡県':'Fukuoka',
+  '佐賀県':'Saga','長崎県':'Nagasaki','熊本県':'Kumamoto','大分県':'Oita',
+  '宮崎県':'Miyazaki','鹿児島県':'Kagoshima','沖縄県':'Okinawa',
+};
+
+function matchPref(admin1, prefecture) {
+  if (!prefecture || !admin1) return true;
+  const en   = PREF_EN[prefecture] || '';
+  const base = prefecture.replace(/[都道府県]$/, '');
+  return admin1.includes(base) || admin1.includes(en) || admin1 === prefecture;
+}
+
+async function geocode(q) {
+  const r = await fetch(
+    `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=ja`
+  );
+  const d = await r.json();
+  return (d.results || []).map(x => ({
+    name: x.name,
+    country: x.country,
+    countryCode: x.country_code,
+    admin1: x.admin1 || '',
+    admin2: x.admin2 || '',
+    admin3: x.admin3 || '',
+    lat: x.latitude,
+    lon: x.longitude,
+  }));
+}
+
+// HeartRails Geo API: lat/lon → 郵便番号（日本のみ）
+// 戻り値: "6260003" のような7桁数字文字列、取得失敗時 null
+async function fetchPostal(lat, lon) {
+  const r = await fetch(
+    `https://geoapi.heartrails.com/api/json?method=searchByGeoLocation&x=${lon}&y=${lat}`
+  );
+  const d = await r.json();
+  return d?.response?.location?.[0]?.postal || null;
+}
+
+// ── State ─────────────────────────────────────────────────────────
+let locations = [];
+const cache     = {};  // { id: { jma: [] | null, om: [] | null } }
+const activeSrc = {};  // { id: 'jma' | 'om' }
+
+function loadLocs() {
+  try { locations = JSON.parse(localStorage.getItem('tabitenki_locs') || '[]'); }
+  catch { locations = []; }
+}
+function saveLocs() { localStorage.setItem('tabitenki_locs', JSON.stringify(locations)); }
+
+loadLocs();
+
+// ── Display days ──────────────────────────────────────────────────
+let displayDays = parseInt(localStorage.getItem('tabitenki_days') || '3', 10);
+
+function setDisplayDays(n) {
+  displayDays = n;
+  localStorage.setItem('tabitenki_days', String(n));
+  document.querySelectorAll('.day-pick').forEach(btn => {
+    btn.classList.toggle('active', parseInt(btn.dataset.days) === n);
+  });
+  locations.forEach(loc => {
+    const src = activeSrc[loc.id] || (loc.jmaCode ? 'jma' : 'om');
+    const days = cache[loc.id]?.[src];
+    if (days) setFC(loc.id, renderForecast(days));
+  });
+}
+
+// ── Date helpers ──────────────────────────────────────────────────
+const DOW = ['日','月','火','水','木','金','土'];
+const _TZ  = 'Asia/Tokyo';
+const _TODAY    = new Date().toLocaleDateString('sv', {timeZone: _TZ});
+const _TOMORROW = new Date(Date.now() + 86400000).toLocaleDateString('sv', {timeZone: _TZ});
+
+function dayLabel(dateStr) {
+  const ds = dateStr.substring(0, 10);
+  if (ds === _TODAY)    return '今日';
+  if (ds === _TOMORROW) return '明日';
+  const d = new Date(dateStr + 'T12:00:00');
+  return `${d.getMonth()+1}/${d.getDate()}(${DOW[d.getDay()]})`;
+}
+
+// ── Render ────────────────────────────────────────────────────────
+function renderForecast(days) {
+  if (!days || !days.length) return `<div class="state state-err">データなし</div>`;
+  const visible = days.slice(0, displayDays);
+  const fill = visible.length <= 5;
+  const rowAttr = fill
+    ? `class="forecast-row forecast-row-fill" style="--day-count:${visible.length}"`
+    : `class="forecast-row"`;
+  return `<div ${rowAttr}>` +
+    visible.map((d) => `
+      <div class="day-cell ${d.date.substring(0,10) === _TODAY ? 'is-today' : ''}">
+        <div class="day-label">${dayLabel(d.date)}</div>
+        <div class="day-icon">${d.icon}</div>
+        <div class="day-desc">${d.desc}</div>
+        <div class="day-hi">${d.hi  !== null ? d.hi  + '°' : '—'}</div>
+        <div class="day-lo">${d.lo  !== null ? d.lo  + '°' : '—'}</div>
+        ${d.pop !== null ? `<div class="day-pop">💧${d.pop}%</div>` : ''}
+      </div>`
+    ).join('') + `</div>`;
+}
+
+function setFC(id, html) {
+  const el = document.getElementById(`fc_${id}`);
+  if (el) el.innerHTML = html;
+}
+
+function renderCard(loc) {
+  const src = activeSrc[loc.id] || (loc.jmaCode ? 'jma' : 'om');
+  return `
+    <div class="card ${loc.isHome ? 'is-home' : ''}" id="card_${loc.id}">
+      <div class="card-top">
+        <div>
+          <div class="location-name">${loc.name}</div>
+          <div class="location-meta">${loc.country || ''}</div>
+          ${loc.jmaCode ? `<a id="tenki_${loc.id}" class="tenki-link"
+            href="https://tenki.jp/search/?keyword=${loc.postal ? loc.postal.slice(0, -1) : encodeURIComponent(loc.name + (loc.country || ''))}"
+            target="_blank" rel="noreferrer noopener" referrerpolicy="no-referrer"
+            >🌐 tenki.jp</a>` : ''}
+        </div>
+        <div class="badges">
+          ${loc.isHome ? '<span class="badge badge-home">🏠 自宅</span>' : ''}
+          <button class="del-btn" onclick="deleteLoc('${loc.id}')">✕</button>
+        </div>
+      </div>
+      ${loc.jmaCode ? `
+      <div class="src-tabs" id="tabs_${loc.id}">
+        <button class="src-tab ${src !== 'om' ? 'active' : ''}"
+          onclick="switchSrc('${loc.id}','jma')">気象庁</button>
+        <button class="src-tab ${src === 'om' ? 'active' : ''}"
+          onclick="switchSrc('${loc.id}','om')">Open-Meteo</button>
+      </div>` : ''}
+      <div class="forecast-wrap">
+        <div id="fc_${loc.id}"><div class="state">読み込み中…</div></div>
+      </div>
+    </div>`;
+}
+
+function updateGridCols() {
+  const n = locations.length;
+  const cols = n >= 3 ? '3' : n === 2 ? '2' : '1';
+  document.getElementById('grid').setAttribute('data-cols', cols);
+}
+
+function renderAll() {
+  const grid = document.getElementById('grid');
+  updateGridCols();
+  if (!locations.length) {
+    grid.innerHTML = `
+      <div class="empty">
+        <div class="empty-icon">✈️</div>
+        <div class="empty-title">地点が登録されていません</div>
+        <div class="empty-sub">＋ボタンから自宅・旅先を追加してください</div>
+      </div>`;
+    return;
+  }
+  grid.innerHTML = locations.map(renderCard).join('');
+  locations.forEach(loadWeather);
+}
+
+async function loadWeather(loc) {
+  if (!cache[loc.id]) cache[loc.id] = { jma: null, om: null };
+  if (!activeSrc[loc.id]) activeSrc[loc.id] = loc.jmaCode ? 'jma' : 'om';
+  const src = activeSrc[loc.id];
+
+  const tasks = [];
+
+  if (loc.jmaCode && !cache[loc.id].jma) {
+    tasks.push(
+      fetchJMA(loc.jmaCode)
+        .then(days => {
+          cache[loc.id].jma = days;
+          if (activeSrc[loc.id] === 'jma') setFC(loc.id, renderForecast(days));
+        })
+        .catch(() => {
+          if (activeSrc[loc.id] === 'jma')
+            setFC(loc.id, `<div class="state state-err">気象庁: 取得失敗</div>`);
+        })
+    );
+  }
+
+  if (!cache[loc.id].om) {
+    tasks.push(
+      fetchOM(loc.lat, loc.lon)
+        .then(days => {
+          cache[loc.id].om = days;
+          if (activeSrc[loc.id] === 'om') setFC(loc.id, renderForecast(days));
+        })
+        .catch(() => {
+          if (activeSrc[loc.id] === 'om')
+            setFC(loc.id, `<div class="state state-err">Open-Meteo: 取得失敗</div>`);
+        })
+    );
+  }
+
+  await Promise.allSettled(tasks);
+}
+
+function switchSrc(id, src) {
+  activeSrc[id] = src;
+  const tabs = document.getElementById(`tabs_${id}`);
+  if (tabs) {
+    tabs.querySelectorAll('.src-tab').forEach(btn => {
+      btn.classList.toggle('active',
+        (src === 'jma' && btn.textContent === '気象庁') ||
+        (src === 'om'  && btn.textContent === 'Open-Meteo')
+      );
+    });
+  }
+  const c = cache[id];
+  if (c?.[src]) {
+    setFC(id, renderForecast(c[src]));
+  } else {
+    setFC(id, `<div class="state">読み込み中…</div>`);
+    const loc = locations.find(l => l.id === id);
+    if (loc) loadWeather(loc);
+  }
+}
+
+function deleteLoc(id) {
+  locations = locations.filter(l => l.id !== id);
+  if (locations.length > 0 && !locations.some(l => l.isHome)) {
+    locations[0].isHome = true;
+  }
+  delete cache[id];
+  delete activeSrc[id];
+  saveLocs();
+  renderAll();
+}
+
+// ── Modal ─────────────────────────────────────────────────────────
+let searchTimer = null;
+let resultBuf   = [];
+
+function openModal() {
+  document.getElementById('overlay').classList.add('open');
+  document.getElementById('searchBox').value = '';
+  document.getElementById('resultsList').innerHTML = '';
+  updateHomeHint();
+  setTimeout(() => document.getElementById('searchBox').focus(), 150);
+}
+function closeModal() {
+  document.getElementById('overlay').classList.remove('open');
+}
+function updateHomeHint() {
+  document.getElementById('homeHint').textContent =
+    locations.length === 0 ? '最初に追加した地点が自宅になります' : '';
+}
+
+document.getElementById('overlay').addEventListener('click', e => {
+  if (e.target === document.getElementById('overlay')) closeModal();
+});
+document.getElementById('fabBtn').addEventListener('click', openModal);
+
+document.getElementById('dayPicker').addEventListener('click', e => {
+  const btn = e.target.closest('.day-pick');
+  if (btn) setDisplayDays(parseInt(btn.dataset.days));
+});
+
+// 初期アクティブ状態を設定
+setDisplayDays(displayDays);
+
+document.getElementById('searchBox').addEventListener('input', e => {
+  clearTimeout(searchTimer);
+  const q = e.target.value.trim();
+  if (q.length < 2) { document.getElementById('resultsList').innerHTML = ''; return; }
+  searchTimer = setTimeout(() => doSearch(q), 380);
+});
+
+async function doSearch(q) {
+  const list = document.getElementById('resultsList');
+  list.innerHTML = '<div class="state">検索中…</div>';
+  try {
+    const { prefecture, variants } = parseQuery(q);
+    let results = [];
+    for (const v of variants) {
+      const raw = await geocode(v);
+      // 都道府県が指定されている場合はその県内に絞る
+      results = prefecture ? raw.filter(r => matchPref(r.admin1, prefecture)) : raw;
+      if (results.length) break;
+    }
+    resultBuf = results;
+    if (!results.length) {
+      list.innerHTML = '<div class="state">見つかりませんでした</div>';
+      return;
+    }
+    list.innerHTML = results.map((r, i) => {
+      const jma  = findJMACode(r.name) || findJMACode(r.admin1);
+      const tags = (jma ? `<span class="api-tag api-tag-jma">気象庁</span>` : '') +
+                   `<span class="api-tag api-tag-om">Open-Meteo</span>`;
+      // より詳細な住所: admin3 > admin2 > admin1 の順で表示
+      const locality = [r.admin3, r.admin2].filter(s => s && s !== r.name).join(' ');
+      const meta = [locality || null, r.admin1, r.country].filter(Boolean).join(', ');
+      return `
+        <div class="result-item" onclick="selectLoc(${i})">
+          <div>
+            <div class="result-name">${r.name}</div>
+            <div class="result-meta">${meta}</div>
+          </div>
+          <div class="result-tags">${tags}</div>
+        </div>`;
+    }).join('');
+  } catch {
+    list.innerHTML = '<div class="state state-err">検索エラー</div>';
+  }
+}
+
+function selectLoc(i) {
+  const r = resultBuf[i];
+  if (!r) return;
+  const jmaCode = findJMACode(r.name) || findJMACode(r.admin1) || null;
+  const loc = {
+    id: `${Date.now()}_${Math.random().toString(36).slice(2,6)}`,
+    name: r.name,
+    country: r.countryCode === 'JP' ? (r.admin1 || r.country) : r.country,
+    lat: r.lat,
+    lon: r.lon,
+    jmaCode,
+    isHome: locations.length === 0,
+    postal: null,
+  };
+  locations.push(loc);
+  saveLocs();
+  closeModal();
+  renderAll();
+
+  // 日本の地点のみ: 郵便番号を非同期取得してリンクを更新
+  if (jmaCode) {
+    fetchPostal(r.lat, r.lon).then(postal => {
+      if (!postal) return;
+      loc.postal = postal;
+      saveLocs();
+      const linkEl = document.getElementById(`tenki_${loc.id}`);
+      if (linkEl) linkEl.href =
+        `https://tenki.jp/search/?keyword=${postal.slice(0, -1)}`;
+    }).catch(() => {});
+  }
+}
+
+// ── Init ──────────────────────────────────────────────────────────
+renderAll();
+
+// localStorage から読み込んだ地点で郵便番号が未取得のものを補完
+locations.forEach(loc => {
+  if (!loc.jmaCode || loc.postal) return;
+  fetchPostal(loc.lat, loc.lon).then(postal => {
+    if (!postal) return;
+    loc.postal = postal;
+    saveLocs();
+    const linkEl = document.getElementById(`tenki_${loc.id}`);
+    if (linkEl) linkEl.href =
+      `https://tenki.jp/search/?keyword=${postal}`;
+  }).catch(() => {});
+});
+</script>
+</body>
+</html>
